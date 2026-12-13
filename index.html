@@ -476,6 +476,7 @@ async function initDb(){
   try{
     const user = await claude.use("user");
     if(user && user.can){ const w = await user.can("data.write"); if(w===false) realCanWrite=false; }
+    if(window.FP_RETIRED) realCanWrite = false;
   }catch(e){}
   if(!demo){ db = realDb; canWrite = realCanWrite; }
   subscribe(realDb, realData, false);
@@ -730,7 +731,7 @@ function render(){
   const badgeN = act.filter(e => isStuck(e) || myMine(e)).length;
   $("#tabs").innerHTML = [["tasks","My tasks"],["plan","Plan"],["events","Events"],["guests","Guests"],["settings","Settings"]].map(([k,l]) =>
     `<button class="${tab===k?"on":""}" data-tab="${k}">${ICONS[k]}${l}${k==="tasks"&&badgeN?`<span class="badge">${badgeN}</span>`:""}</button>`).join("");
-  $("#status").innerHTML = demo ? "" : statusMsg ? `<div class="banner">${esc(statusMsg)}</div>` : (!canWrite && db ? `<div class="banner">You can view but not edit. Ask the owner to share it with you as Contributor or Editor.</div>` : "");
+  $("#status").innerHTML = demo ? "" : viewingAs() ? `<div class="banner" style="background:var(--lime);display:flex;align-items:center;gap:10px">${av(me,1)}<span style="flex:1;font-size:14px"><b>Viewing as ${esc(me)}</b><br><span style="font-size:12px">Anything you tick shows “by ${esc(window.__fpMe)} for ${esc(me)}”.</span></span><button class="btn small" data-viewback="1">Back to me</button></div>` : window.FP_RETIRED ? `<div class="banner" style="background:var(--purple);border-color:var(--purple);color:#fff"><b style="font-family:Unbounded;font-size:13px">This is the old backup version – read only</b><div style="font-size:14px;margin:4px 0 10px;color:#efe9f8">The team app has moved. Add and edit artists and events there.</div><a class="btn lime small" href="https://acl-create.github.io/Fuse-Point-Workflow/" target="_blank" rel="noopener">Open the new app ↗</a></div>` : statusMsg ? `<div class="banner">${esc(statusMsg)}</div>` : (!canWrite && db ? `<div class="banner">You can view but not edit. Ask the owner to share it with you as Contributor or Editor.</div>` : "");
   const v = $("#view");
   if(!(demo || realData.loaded)){ v.innerHTML = `<div class="empty">Loading the team's events…</div>`; return; }
   v.innerHTML = tab==="tasks"?renderTasks():tab==="plan"?renderPlan():tab==="events"?renderEvents():tab==="guests"?renderGuests():renderSettings();
@@ -769,7 +770,7 @@ function renderTasks(){
   const act = activeEvents();
   const stuck = act.filter(isStuck);
   let h = "";
-  let hintSeen = true; try{ hintSeen = !!localStorage.getItem("fp_tourhint_"+me); }catch(_){ }
+  let hintSeen = true; try{ hintSeen = !!localStorage.getItem("fp_tourhint_"+me); }catch(_){ } if(viewingAs()) hintSeen = true;
   if(me && !demo && !hintSeen) h += `<div class="card" style="background:var(--purple);border-color:var(--purple);color:#fff;margin-top:12px">
     <div style="display:flex;align-items:flex-start;gap:10px">${av(me)}<div style="flex:1"><b style="font-family:Unbounded;font-size:14px">Hi ${esc(me)} 👋</b>
     <div style="font-size:14px;margin-top:4px;color:#efe9f8">Take a 1-minute tour of how the app works for you – nothing you do in it is saved.</div></div>
@@ -1065,7 +1066,7 @@ function checklistHtml(ev, s, editable){
     h += `<div class="item ${st==="done"?"done":st==="skip"?"skip":""}">
       <button class="cb ${st==="done"?"on":""}" data-tick="${s.key}|${it.id}" ${editable&&st!=="skip"?"":"disabled"} aria-label="Tick">${st==="done"?"✓":""}</button>
       <div style="flex:1;min-width:0"><div class="lbl">${it.owner?`${it.owner==="Team"?"":av(it.owner,1)} `:""}${esc(it.label)}${st==="skip"?` <span class="tag skip">Not needed</span>`:""}</div>
-        ${st&&info.by?`<div class="byline">${MEMBERS.includes(info.by)?av(info.by,1):""}<span>${st==="skip"?"Opted out by":"Ticked by"} <b>${esc(info.by)}</b>${info.at?` · ${esc(fmt(info.at))}`:""}</span></div>`:""}</div>
+        ${st&&info.by?`<div class="byline">${MEMBERS.includes(info.by)?av(info.by,1):""}<span>${st==="skip"?"Opted out by":"Ticked by"} <b>${esc(info.via||info.by)}</b>${info.via?` for ${esc(info.by)}`:""}${info.at?` · ${esc(fmt(info.at))}`:""}</span></div>`:""}</div>
       ${s.key==="post" && it.group==="WhatsApp" && !st ? `<button class="btn small" style="min-height:30px;padding:4px 10px;background:#1FAF55;border-color:#1FAF55" data-groupmsg="1">Message group</button>`:""}
       ${editable?(st==="skip"?`<button class="mini-link" data-unskip="${s.key}|${it.id}">Undo</button>`:st?"":`<button class="mini-link" data-skipitem="${s.key}|${it.id}">Not needed</button>`):""}
     </div>`;
@@ -1096,7 +1097,7 @@ function eventDetailHtml(ev, noteOpen){
       <div class="sname">${esc(s.label)} ${p&&state!=="skipped"?`<span class="meta">${p}</span>`:""}</div>
       <div class="sowner">${s.who.length===1?av(s.who[0],1):""}${esc(s.owner)}${state==="open"&&di?` <span class="tag ${di.cls}">${di.txt}</span>`:""}</div>`;
     if(state==="done"){
-      h += `<div class="meta" style="margin-top:4px">Done${st.by?` by ${esc(st.by)}`:""}${st.at?` · ${esc(fmt(st.at))}`:""}${editable&&s.kind!=="list"?` · <button class="linkbtn" data-reopen="${s.key}">Undo</button>`:""}</div>`;
+      h += `<div class="meta" style="margin-top:4px">Done${st.by?` by ${esc(st.via||st.by)}`:""}${st.via?` for ${esc(st.by)}`:""}${st.at?` · ${esc(fmt(st.at))}`:""}${editable&&s.kind!=="list"?` · <button class="linkbtn" data-reopen="${s.key}">Undo</button>`:""}</div>`;
       h += `<button type="button" class="btn ghost small resend" data-resend="${s.key}">💬 Message again · ${esc(NOTIFY_TO[s.key]||"")}</button>`;
       if(s.kind==="list") h += checklistHtml(ev,s,editable);
     } else if(state==="skipped"){
@@ -1144,16 +1145,21 @@ function eventDetailHtml(ev, noteOpen){
   h += `<button class="btn ghost block" style="margin-top:8px" data-close>Close</button>`;
   return h;
 }
+// Admin "View as": who is really signed in vs. whose view is shown
+const viaName = () => (window.FP_FIREBASE && window.__fpMe && me && me !== window.__fpMe) ? window.__fpMe : "";
+const viewingAs = () => !demo && !!viaName();
+function viewAs(name){ if(!window.fpIsAdmin) return; closeSheet(); me = name; tab = "tasks"; render(); window.scrollTo(0,0); toast(`Viewing as ${name}`); }
+function viewBack(){ if(!window.__fpMe) return; me = window.__fpMe; render(); toast("Back to your own view"); }
 const needMe = () => { if(!me){ openWho(); return false; } return true; };
 async function tick(ev, key, id, state){
   const s = STEPS[SIDX[key]];
   const cur = {...(ev.steps?.[key]?.items||{})};
-  cur[id] = state ? {s:state, by:me, at:todayStr()} : {s:"", by:"", at:""};
+  cur[id] = state ? {s:state, by:me, via:viaName(), at:todayStr()} : {s:"", by:"", via:"", at:""};
   const all = items(key).every(it => cur[it.id]?.s);
   const wasDone = !!ev.steps?.[key]?.done;
   const patch = {items:{[id]:cur[id]}};
-  if(all && !wasDone) Object.assign(patch,{done:true,by:me,at:todayStr()});
-  if(!all && wasDone) Object.assign(patch,{done:false,by:"",at:""});
+  if(all && !wasDone) Object.assign(patch,{done:true,by:me,via:viaName(),at:todayStr()});
+  if(!all && wasDone) Object.assign(patch,{done:false,by:"",via:"",at:""});
   const ok = await write(()=>db.doc("events/"+ev.id).update({steps:{[key]:patch}}));
   if(ok && all && !wasDone){
     const evNow = {...ev, steps:{...ev.steps, [key]:{...(ev.steps?.[key]||{}), ...patch, items:cur}}};
@@ -1164,15 +1170,15 @@ async function bulkTick(ev, key, mode){
   const cur = {...(ev.steps?.[key]?.items||{})}; const changed = {};
   items(key).forEach(it => {
     const st = cur[it.id]?.s || "";
-    if(mode==="all" && !st){ cur[it.id] = changed[it.id] = {s:"done", by:me, at:todayStr()}; }
-    if(mode==="none" && st==="done"){ cur[it.id] = changed[it.id] = {s:"", by:"", at:""}; }
+    if(mode==="all" && !st){ cur[it.id] = changed[it.id] = {s:"done", by:me, via:viaName(), at:todayStr()}; }
+    if(mode==="none" && st==="done"){ cur[it.id] = changed[it.id] = {s:"", by:"", via:"", at:""}; }
   });
   if(!Object.keys(changed).length){ toast(mode==="all"?"Everything is already ticked":"Nothing to uncheck"); return; }
   const all = items(key).every(it => cur[it.id]?.s);
   const wasDone = !!ev.steps?.[key]?.done;
   const patch = {items:changed};
-  if(all && !wasDone) Object.assign(patch,{done:true,by:me,at:todayStr()});
-  if(!all && wasDone) Object.assign(patch,{done:false,by:"",at:""});
+  if(all && !wasDone) Object.assign(patch,{done:true,by:me,via:viaName(),at:todayStr()});
+  if(!all && wasDone) Object.assign(patch,{done:false,by:"",via:"",at:""});
   const ok = await write(()=>db.doc("events/"+ev.id).update({steps:{[key]:patch}}));
   if(ok && all && !wasDone) notifyAfter({...ev, steps:{...ev.steps, [key]:{...(ev.steps?.[key]||{}), ...patch, items:cur}}}, key);
 }
@@ -1192,7 +1198,7 @@ async function onEventSheetClick(e, id, redraw){
   if(d.done){
     if(!needMe()) return;
     t.disabled = true;
-    const patch = {done:true,by:me,at:todayStr()};
+    const patch = {done:true,by:me,via:viaName(),at:todayStr()};
     const ok = await write(()=>db.doc("events/"+id).update({steps:{[d.done]:patch}}));
     if(ok) notifyAfter({...ev, steps:{...ev.steps,[d.done]:{...(ev.steps?.[d.done]||{}),...patch}}}, d.done); else t.disabled=false;
     return;
@@ -1201,13 +1207,13 @@ async function onEventSheetClick(e, id, redraw){
   if(d.sendbackgo){
     if(!needMe()) return;
     const note = (document.querySelector("#sbNote")?.value||"").trim(); if(!note){ toast("Write what should change"); return; }
-    const reset = Object.fromEntries(items("edit").map(it=>[it.id,{s:"",by:"",at:""}]));
-    const changes = [...(ev.steps?.approve?.changes||[]), {by:me, at:todayStr(), note}];
+    const reset = Object.fromEntries(items("edit").map(it=>[it.id,{s:"",by:"",via:"",at:""}]));
+    const changes = [...(ev.steps?.approve?.changes||[]), {by:me, via:viaName(), at:todayStr(), note}];
     const ok = await write(()=>db.doc("events/"+id).update({steps:{edit:{done:false,by:"",at:"",items:reset}, approve:{changes}}}));
     if(ok) openNotify("Tell Savan what to change", msgSendBack(ev, note), {back: ()=>showStep(id, "edit")});
     return;
   }
-  if(d.reopen){ await write(()=>db.doc("events/"+id).update({steps:{[d.reopen]:{done:false,by:"",at:""}}})); return; }
+  if(d.reopen){ await write(()=>db.doc("events/"+id).update({steps:{[d.reopen]:{done:false,by:"",via:"",at:""}}})); return; }
   if(d.skipstep){ await write(()=>db.doc("events/"+id).update({steps:{[d.skipstep]:{skipped:true}}})); return; }
   if(d.unskipstep){ await write(()=>db.doc("events/"+id).update({steps:{[d.unskipstep]:{skipped:false}}})); return; }
   if(d.remind) { openNotify("Send a reminder", msgReminder(ev, +d.remind), {back: ()=>showStep(id, STEPS[+d.remind].key)}); return; }
@@ -1272,10 +1278,14 @@ const TPL_INFO = {
 function openProfile(name){
   name = name || me; if(!name){ openWho(); return; }
   const row = k => { const t=TPL_INFO[k]; return `<div class="guest tap" data-opentpl="${k}" style="cursor:pointer"><div class="gi">${t.icon}</div><div style="flex:1;min-width:0"><b>${esc(t.title)}</b><div class="meta">${av(t.who,1)} ${esc(t.who)} · ${esc(t.sub)}</div></div><span class="meta">Edit ›</span></div>`; };
+  const viewAsHtml = (window.FP_FIREBASE && window.fpIsAdmin && !demo) ? `<div class="section-title"><h2>👀 View as</h2><span>admin</span></div>
+    <p class="meta" style="margin-top:-4px">See the app exactly as a team member sees it – their tasks and turn. What you tick is still marked as done by you.</p>
+    <div class="chips" style="margin-top:8px">${ACCESS_PEOPLE.map(n=>`<button type="button" class="chip ${n===me?"on":""}" data-viewas="${n}">${av(n,1)} ${n}${n===window.__fpMe?" (me)":""}</button>`).join("")}</div>` : "";
   openSheet(`
     <div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><h2>${esc(name)}</h2><div class="meta">${esc(ROLES[name]||"")}</div></div>
     ${name===me?(window.FP_FIREBASE&&!demo?`<button class="btn ghost small" data-signout="1">Sign out</button>`:`<button class="btn ghost small" data-switch="1">Switch person</button>`):""}</div>
     <div id="pPhoto">${photoControls(name)}</div>
+    ${viewAsHtml}
     <div class="section-title"><h2>Team templates</h2></div>
     <p class="meta" style="margin-top:-4px">Everyone on the team can edit these.</p>
     <div class="card" style="margin-top:10px">
@@ -1285,6 +1295,7 @@ function openProfile(name){
     <button class="btn ghost block" style="margin-top:8px" data-close>Close</button>`, root => {
     bindPhotoControls(root);
     root.addEventListener("click", e => {
+      const va = e.target.closest("[data-viewas]"); if(va){ const n=va.dataset.viewas; if(n===window.__fpMe) viewBack(); else viewAs(n); closeSheet(); return; }
       const t = e.target.closest("[data-switch],[data-opentpl],[data-opendesc]"); if(!t) return;
       if(t.dataset.switch){ closeSheet(); openWho(); }
       if(t.dataset.opentpl) openTplEditor(t.dataset.opentpl, name);
@@ -1781,6 +1792,7 @@ document.addEventListener("click", async e => {
   if(e.target.closest("[data-desc]")){ openDescEditor(); return; }
   const ss = e.target.closest("[data-sset]"); if(ss){ openSettingsSection(ss.dataset.sset); return; }
   const f = e.target.closest("[data-filter]"); if(f){ evFilter=f.dataset.filter; render(); return; }
+  if(e.target.closest("[data-viewback]")){ viewBack(); return; }
   const gf = e.target.closest("[data-gfold]"); if(gf){ const k=gf.dataset.gfold; guestFold.has(k)?guestFold.delete(k):guestFold.add(k); render(); return; }
   const ga = e.target.closest("[data-gall]"); if(ga){ const k=ga.dataset.gall; guestOpen.has(k)?guestOpen.delete(k):guestOpen.add(k); render(); return; }
   const rm = e.target.closest("[data-remindev]"); if(rm){ const ev=events.find(x=>x.id===rm.dataset.remindev); if(ev) openNotify("Send a reminder", msgReminder(ev)); return; }
@@ -1812,7 +1824,7 @@ const hashTour = (location.hash.match(/^#demo-(david|champ|daniel|amalie|savan)$
 if(hashTour){ startDemo(hashTour[0].toUpperCase()+hashTour.slice(1).toLowerCase()); }
 else if(location.hash==="#demo"){ startDemo("all"); }
 else if(!me && !window.FP_FIREBASE) openWho();
-window.fpSetMe = n => { me = n; realMe = n; try{ localStorage.setItem("fp_me", n); }catch(_){ } if(!demo){ render(); } };
+window.fpSetMe = n => { window.__fpMe = n; me = n; realMe = n; try{ localStorage.setItem("fp_me", n); }catch(_){ } if(!demo){ render(); } };
 initDb();
 </script>
 <script type="module" src="firebase-gate.js"></script>
